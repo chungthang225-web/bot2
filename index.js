@@ -61,11 +61,30 @@ function createBot() {
   let registerSent = false
   let loginSent = false
 
+  let fallbackTimers = []
+
+  // Chỉ chạy các việc này khi bot đã thật sự vào được server
   bot.once('spawn', () => {
     console.log('✅ Bot đã vào server!')
-    registerSent = false
-    loginSent = false
     startAntiAfk(bot)
+
+    // Dự phòng: nếu không đọc được lời nhắc đăng nhập thì tự gõ
+    fallbackTimers = [
+      setTimeout(() => {
+        if (!registerSent) {
+          registerSent = true
+          bot.chat(`/register ${AUTH_PASSWORD} ${AUTH_PASSWORD}`)
+          console.log('📝 (dự phòng) Đã gửi lệnh /register')
+        }
+      }, 6000),
+      setTimeout(() => {
+        if (!loginSent) {
+          loginSent = true
+          bot.chat(`/login ${AUTH_PASSWORD}`)
+          console.log('🔑 (dự phòng) Đã gửi lệnh /login')
+        }
+      }, 9000)
+    ]
   })
 
   // Nghe tin nhắn từ server (thường AuthMe sẽ nhắc đăng nhập/đăng ký ở đây)
@@ -84,34 +103,17 @@ function createBot() {
     }
   })
 
-  // Nếu sau 6 giây server vẫn chưa gửi tin nhắn nhắc nào (một số plugin
-  // chỉ hiện trên actionbar/title, bot không đọc được), tự gõ dự phòng
-  setTimeout(() => {
-    if (!registerSent) {
-      registerSent = true
-      bot.chat(`/register ${AUTH_PASSWORD} ${AUTH_PASSWORD}`)
-      console.log('📝 (dự phòng) Đã gửi lệnh /register')
-    }
-  }, 6000)
-
-  setTimeout(() => {
-    if (!loginSent) {
-      loginSent = true
-      bot.chat(`/login ${AUTH_PASSWORD}`)
-      console.log('🔑 (dự phòng) Đã gửi lệnh /login')
-    }
-  }, 9000)
-
   bot.on('kicked', (reason) => {
     scheduleReconnect('Bị kick: ' + JSON.stringify(reason))
   })
 
   bot.on('error', (err) => {
-    console.log('⚠️ Lỗi:', err.message)
+    console.log('⚠️ Lỗi:', err.code || '', err.message)
   })
 
-  bot.on('end', () => {
-    scheduleReconnect('Mất kết nối')
+  bot.on('end', (reason) => {
+    fallbackTimers.forEach(clearTimeout) // huỷ hẹn giờ của phiên cũ
+    scheduleReconnect('Mất kết nối (' + reason + ')')
   })
 }
 
@@ -144,8 +146,8 @@ function startAntiAfk(bot) {
       const yaw = Math.random() * Math.PI * 2
       bot.look(yaw, 0, true)
 
-      const dx = Math.round(Math.cos(yaw))
-      const dz = Math.round(Math.sin(yaw))
+      const dx = Math.round(-Math.sin(yaw))
+      const dz = Math.round(-Math.cos(yaw))
 
       if (isSafeAhead(dx, dz)) {
         bot.setControlState('forward', true)
